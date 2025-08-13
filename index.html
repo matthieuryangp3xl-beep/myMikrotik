@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="keywords" content="MikroTik, RouterOS, Hotspot, Gestion Wi-Fi, Ariary, Madagascar, Déconnexion, Limite temps, Limite data, Utilisateurs, Tarification">
+  <meta name="description" content="Gérez votre hotspot MikroTik depuis votre smartphone : affichez les utilisateurs connectés, prix en Ariary, déconnectez en 1 clic, créez de nouveaux comptes avec limites temps ou data. Simple et rapide.">
+
+  <title>Hotspot Manager MikroTik – Gestion utilisateurs et tarifs en Ariary</title>
+  <style>
+    :root{
+      --bg:#050914;
+      --text:#E8EEFF;
+      --muted:#A2B3DA;
+      --card:#0F1733;
+      --primary:#4DA3FF;
+      --accent:#63E3FF;
+      --radius:14px;
+      --neon:#66e0ff;
+      --neon-b:#3acbff;
+      --ring-size:min(64vmin, 420px);
+      --fade:900ms;
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+    .wrap{max-width:960px;margin:0 auto;padding:16px}
+    h1,h2{margin:0 0 8px 0}
+    p{margin:0 0 14px 0;color:var(--muted);line-height:1.55}
+
+    /* Préloader */
+    #preloader{
+      position:fixed; inset:0; z-index:9999;
+      display:grid; place-items:center;
+      background:
+        radial-gradient(1200px 800px at 50% 0%, rgba(77,163,255,.14), transparent 40%),
+        radial-gradient(1000px 1000px at 90% 120%, rgba(99,227,255,.12), transparent 40%),
+        var(--bg);
+      transition:opacity var(--fade) ease, visibility var(--fade) ease;
+    }
+    #preloader.hidden{ opacity:0; visibility:hidden }
+
+    .ring-wrap{
+      width:var(--ring-size); aspect-ratio:1/1; position:relative;
+      display:grid; place-items:center;
+      filter: drop-shadow(0 0 24px rgba(90,210,255,.25));
+    }
+    .ring-wrap::before{
+      content:"";
+      position:absolute; inset:20%;
+      background:radial-gradient(circle at 50% 50%, rgba(102,224,255,.18), transparent 60%);
+      border-radius:50%;
+      filter: blur(12px);
+      animation: breathe 3.2s ease-in-out infinite;
+    }
+    svg.ring{ width:100%; height:100%; display:block }
+    .track{ fill:none; stroke:rgba(140,200,255,.08); stroke-width:10; }
+    .arc{
+      fill:none; stroke-linecap:round; stroke-width:10;
+      stroke:url(#grad);
+      filter: drop-shadow(0 0 8px rgba(102,224,255,.9))
+              drop-shadow(0 0 22px rgba(58,203,255,.45));
+      stroke-dasharray: 220 440;
+      animation: spin 1.6s linear infinite, stretch 2.8s ease-in-out infinite;
+      transform-origin:50% 50%;
+    }
+    .dot{
+      fill:url(#grad);
+      filter: drop-shadow(0 0 10px rgba(102,224,255,1));
+      transform-origin:50% 50%;
+      animation: orbit 2.2s linear infinite;
+    }
+
+    @keyframes spin{ to{ transform:rotate(360deg) } }
+    @keyframes stretch{
+      0%,100%{ stroke-dasharray: 10 480 }
+      50%{    stroke-dasharray: 400 300 }
+    }
+    @keyframes orbit{
+      0%  { transform: rotate(0deg) translateX(calc(var(--ring-size)/2.35)) rotate(0deg) }
+      100%{ transform: rotate(360deg) translateX(calc(var(--ring-size)/2.35)) rotate(-360deg) }
+    }
+    @keyframes breathe{
+      0%,100%{ transform:scale(.98); opacity:.75 }
+      50%    { transform:scale(1.03); opacity:1 }
+    }
+
+    main{ opacity:0; transition: opacity var(--fade) ease }
+    body.ready main{ opacity:1 }
+
+    /* Carrousel */
+    .carousel{position:relative;margin:18px 0}
+    .track-c{
+      display:grid;grid-auto-flow:column;grid-auto-columns:85%;
+      gap:12px;overflow:auto;scroll-snap-type:x mandatory;scroll-padding:16px;
+      padding-bottom:6px;border-radius:var(--radius);
+    }
+    .slide{scroll-snap-align:center;background:var(--card);border-radius:var(--radius);padding:8px}
+    .slide img{display:block;width:100%;height:auto;border-radius:10px}
+    .cbtn{display:none;position:absolute;top:50%;transform:translateY(-50%);
+      background:rgba(255,255,255,.08);color:#fff;border:0;border-radius:10px;
+      width:36px;height:36px;cursor:pointer}
+    .cbtn.prev{left:-6px} .cbtn.next{right:-6px}
+
+    .btn{
+      display:inline-block;background:linear-gradient(90deg,var(--primary),var(--accent));
+      color:#071022;font-weight:700;border:0;border-radius:12px;
+      padding:12px 16px;text-decoration:none
+    }
+    a.link{color:#9bd0ff;text-decoration:underline}
+    /* pop up */
+    #popup-contact{
+  display:none;
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,0.6);
+  align-items:center;
+  justify-content:center;
+  z-index:10000;
+}
+#popup-contact.active{ display:flex; }
+.popup-content{
+  background:var(--card);
+  padding:1.5rem;
+  border-radius:var(--radius);
+  text-align:center;
+  max-width:300px;
+  width:90%;
+  animation:fadeIn 0.3s ease;
+}
+.contact-btn{
+  display:block;
+  background:linear-gradient(90deg,var(--primary),var(--accent));
+  color:#071022;
+  font-weight:bold;
+  margin:10px 0;
+  padding:10px;
+  border-radius:8px;
+  text-decoration:none;
+}
+.close-btn{
+  background:transparent;
+  color:var(--muted);
+  border:none;
+  cursor:pointer;
+  margin-top:10px;
+}
+@keyframes fadeIn{
+  from{opacity:0; transform:scale(0.9);}
+  to{opacity:1; transform:scale(1);}
+}
+    /* --------- */
+
+    @media (min-width:1024px){
+      .track-c{grid-auto-columns:minmax(280px,1fr)}
+      .cbtn{display:inline-grid;place-items:center}
+    }
+
+    /* Section téléchargement */
+    #download {
+      margin-top: 5%;
+      padding-top: 1rem;
+      border-top: 1px solid var(--muted);
+    }
+    #download p:last-of-type { /* texte sous le bouton */
+      margin-top: 1rem;
+      color: var(--text);
+      font-weight: 700;               /* bold */
+    }
+
+    /* Animation douce pour le texte de collaboration */
+    .collab-note{
+      animation: calmPulse 6s ease-in-out infinite;
+    }
+    @keyframes calmPulse{
+      0%   { opacity: .85; transform: translateY(0); text-shadow: 0 0 0 rgba(99,227,255,.18); }
+      50%  { opacity: 1;   transform: translateY(-1px); text-shadow: 0 0 14px rgba(99,227,255,.12); }
+      100% { opacity: .9;  transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce){
+      .collab-note{ animation: none; }
+      .arc,.dot{ animation: spin 2.4s linear infinite }
+      .ring-wrap::before{ animation:none }
+    }
+  </style>
+</head>
+<body>
+
+<!-- PRELOADER -->
+<div id="preloader" role="status" aria-label="Chargement">
+  <div class="ring-wrap" aria-hidden="true">
+    <svg class="ring" viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%"  stop-color="var(--neon)"/>
+          <stop offset="50%" stop-color="var(--neon-b)"/>
+          <stop offset="100%" stop-color="var(--neon)"/>
+        </linearGradient>
+      </defs>
+      <circle class="track" cx="100" cy="100" r="70"/>
+      <circle class="arc" cx="100" cy="100" r="70"/>
+      <circle class="dot" cx="100" cy="100" r="3"/>
+    </svg>
+  </div>
+</div>
+
+<!-- CONTENU -->
+<main class="wrap">
+  <h1>Présentation de l’app</h1>
+
+  <section class="carousel" aria-label="Captures 1">
+    <button class="cbtn prev" aria-label="Précédent" data-target="#car1">‹</button>
+    <div id="car1" class="track-c">
+      <div class="slide"><img src="assets/Screenshot_20250812_145835.jpg" alt="Capture 1-1"></div>
+      <div class="slide"><img src="assets/Screenshot_20250812_145844.jpg" alt="Capture 1-2"></div>
+      <div class="slide"><img src="assets/Screenshot_20250812_145849.jpg" alt="Capture 1-3"></div>
+    </div>
+    <button class="cbtn next" aria-label="Suivant" data-target="#car1">›</button>
+  </section>
+
+  <section aria-labelledby="features">
+    <h2 id="features">Fonctionnalités principales</h2>
+    <ul>
+      <li><strong>Connexion directe au MikroTik</strong> (API RouterOS)</li>
+      <li><strong>Utilisateurs connectés en temps réel</strong> : nom, MAC, durée</li>
+      <li><strong>Tarification en Ariary</strong> : affichage du coût estimé par session</li>
+      <li><strong>Déconnexion 1-tap</strong> d’un utilisateur</li>
+      <li><strong>Liste complète des utilisateurs</strong> (actifs + comptes enregistrés)</li>
+      <li><strong>Création rapide d’utilisateur</strong> : username, mot de passe, profil</li>
+      <li><strong>Limites personnalisées</strong> : au <strong>temps</strong> ou à la <strong>data</strong></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="audience">
+    <h2 id="audience">Pour qui&nbsp;?</h2>
+    <ul>
+      <li>Propriétaires de cyber, cafés Wi-Fi, hôtels, campus, espaces partagés</li>
+      <li>Administrateurs qui veulent gérer le hotspot <strong>depuis le mobile</strong></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="requirements">
+    <h2 id="requirements">Prérequis</h2>
+    <ul>
+      <li>Routeur <strong>MikroTik</strong> avec <strong>RouterOS</strong> et <strong>API activée</strong></li>
+      <li>Adresse IP/port, identifiants (lecture/écriture pour gérer le hotspot)</li>
+      <li>Réseau local ou accès distant (VPN/DDNS selon votre architecture)</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="privacy">
+    <h2 id="privacy">Sécurité &amp; confidentialité</h2>
+    <ul>
+      <li>Connexion sécurisée à l’API (support du port personnalisé)</li>
+      <li>Les identifiants sont <strong>stockés localement</strong> sur l’appareil</li>
+      <li>Aucune donnée personnelle envoyée à des serveurs tiers</li>
+    </ul>
+  </section>
+
+  <!-- SECTION TÉLÉCHARGEMENT -->
+  <section id="download">
+    <h2>Télécharger l’application</h2>
+    <p>Clique, Télécharge, Profite...</p>
+    <a class="btn" href="apk/myMikrotik_v3.apk">Télécharger l’APK</a>
+    <p class="collab-note">Pour toute collaboration,  contactez-moi.</p>
+  </section>
+
+<p>
+  <a id="contact-link" href="#" style="color:var(--accent);font-weight:bold;">
+   Me contacter
+  </a>
+</p>
+
+<!-- POPUP -->
+<div id="popup-contact">
+  <div class="popup-content">
+    <h3>Me contacter</h3>
+    <p>Choisissez un moyen :</p>
+    <a class="contact-btn" href="mailto:matthieu.ryan.gp3xl@gmail.com">Gmail(mobile)</a>
+    <a class="contact-btn" href="https://wa.me/261345009621" target="_blank"> WhatsApp</a>
+    <button class="close-btn">Fermer</button>
+  </div>
+</div>
+</main>
+
+<script>
+  function scrollCarousel(targetId, dir=1){
+    const el = document.querySelector(targetId);
+    if(!el) return;
+    el.scrollBy({ left: dir * el.clientWidth, behavior: 'smooth' });
+  }
+  document.querySelectorAll('.cbtn.next').forEach(b=>{
+    b.addEventListener('click',()=> scrollCarousel(b.dataset.target, +1));
+  });
+  document.querySelectorAll('.cbtn.prev').forEach(b=>{
+    b.addEventListener('click',()=> scrollCarousel(b.dataset.target, -1));
+  });
+
+  const MIN_DURATION = 1500;
+  const start = performance.now();
+  function reveal(){
+    const elapsed = performance.now() - start;
+    const wait = Math.max(0, MIN_DURATION - elapsed);
+    setTimeout(()=>{
+      document.getElementById('preloader').classList.add('hidden');
+      document.body.classList.add('ready');
+    }, wait);
+  }
+  if (document.readyState === 'complete') reveal();
+  else window.addEventListener('load', reveal);
+  // Ouvrir la popup
+document.getElementById('contact-link').addEventListener('click', function(e){
+  e.preventDefault();
+  document.getElementById('popup-contact').classList.add('active');
+});
+// Fermer la popup
+document.querySelector('.close-btn').addEventListener('click', function(){
+  document.getElementById('popup-contact').classList.remove('active');
+});
+// Ferme si clic à l'extérieur
+document.getElementById('popup-contact').addEventListener('click', function(e){
+  if(e.target === this) this.classList.remove('active');
+});
+</script>
+</body>
+</html>
